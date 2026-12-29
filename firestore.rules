@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function orga() {
+      return request.auth != null && request.auth.token.email == 'orga@example.com';
+    }
+    function ouvert() {
+      return get(/databases/$(db)/documents/fete/etat).data.st == 'open';
+    }
+    function valide(v) {
+      return v.keys().hasOnly(['n', 't', 's', 'soft']) && v.keys().hasAll(['n', 't', 's', 'soft'])
+        && v.n is string && v.n.size() > 0 && v.n.size() <= 24
+        && v.t in ['F', 'G'] && v.s is int && v.s >= 1 && v.s <= 5 && v.soft is bool;
+    }
+    // Score et avancement : visibles par tous, modifiables par l'organisateur.
+    match /fete/etat {
+      allow get: if true;
+      allow write: if orga();
+    }
+    // Votes : chacun ne connaît que l'identifiant secret du sien ; seul l'organisateur voit la liste.
+    match /votes/{id} {
+      allow get: if true;
+      allow list, delete: if orga();
+      allow create, update: if valide(request.resource.data)
+        && (orga() || (id.matches('[a-z0-9]{24}') && ouvert()));
+    }
+  }
+}
